@@ -1,0 +1,133 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">Historical Data</div>
+    <div class="card-body">
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <label>Start Time</label>
+                <input type="datetime-local" id="start-time" class="form-control">
+            </div>
+            <div class="col-md-4">
+                <label>End Time</label>
+                <input type="datetime-local" id="end-time" class="form-control">
+            </div>
+            <div class="col-md-4 d-flex align-items-end">
+                <button onclick="loadHistory()" class="btn btn-primary me-2">Query</button>
+                <button onclick="exportCSV()" class="btn btn-success">Export CSV</button>
+            </div>
+        </div>
+        <div style="height: 500px;">
+            <canvas id="historyChart"></canvas>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Set default time range (last 24 hours)
+    const now = new Date();
+    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    
+    // Format for datetime-local input: YYYY-MM-DDTHH:mm
+    const formatDateTimeLocal = (date) => {
+        const offset = date.getTimezoneOffset();
+        const adjustedDate = new Date(date.getTime() - (offset*60*1000));
+        return adjustedDate.toISOString().slice(0, 16);
+    };
+
+    document.getElementById('start-time').value = formatDateTimeLocal(yesterday);
+    document.getElementById('end-time').value = formatDateTimeLocal(now);
+
+    const ctx = document.getElementById('historyChart').getContext('2d');
+    const historyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Temperature (°C)',
+                borderColor: 'rgb(255, 99, 132)',
+                data: [],
+                yAxisID: 'y',
+                pointRadius: 0
+            }, {
+                label: 'Humidity (%)',
+                borderColor: 'rgb(54, 162, 235)',
+                data: [],
+                yAxisID: 'y1',
+                pointRadius: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+                mode: 'index',
+                intersect: false,
+            },
+            scales: {
+                x: {
+                    type: 'time',
+                    time: { unit: 'hour' }
+                },
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: { display: true, text: 'Temperature (°C)' }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: { display: true, text: 'Humidity (%)' },
+                    grid: { drawOnChartArea: false }
+                }
+            },
+            plugins: {
+                zoom: {
+                    zoom: {
+                        wheel: { enabled: true },
+                        pinch: { enabled: true },
+                        mode: 'x',
+                    },
+                    pan: {
+                        enabled: true,
+                        mode: 'x',
+                    }
+                }
+            }
+        }
+    });
+
+    function loadHistory() {
+        const start = document.getElementById('start-time').value;
+        const end = document.getElementById('end-time').value;
+        
+        if(!start || !end) return;
+
+        fetch(`/api/range?start=${start}&end=${end}`)
+            .then(response => response.json())
+            .then(data => {
+                historyChart.data.labels = data.map(d => d.ts);
+                historyChart.data.datasets[0].data = data.map(d => d.temp);
+                historyChart.data.datasets[1].data = data.map(d => d.hum);
+                historyChart.update();
+            });
+    }
+
+    function exportCSV() {
+        const start = document.getElementById('start-time').value;
+        const end = document.getElementById('end-time').value;
+        if(!start || !end) return;
+        window.location.href = `/api/export_csv?start=${start}&end=${end}`;
+    }
+    
+    // Initial load
+    loadHistory();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1"></script>
+{% endblock %}

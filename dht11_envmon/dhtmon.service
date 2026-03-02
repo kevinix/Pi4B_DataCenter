@@ -1,0 +1,14 @@
+[Unit]
+Description=DHT11 Environment Monitor Service
+After=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/dht11_envmon
+ExecStart=/usr/bin/python3 /home/pi/dht11_envmon/dhtmon.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

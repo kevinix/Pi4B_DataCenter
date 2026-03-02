@@ -1,0 +1,116 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="card text-center">
+            <div class="card-header">Temperature</div>
+            <div class="card-body">
+                <h1 class="display-4"><span id="temp-val">--</span>°C</h1>
+                <div id="temp-status" class="status-indicator status-ok"></div>
+                <p class="text-muted">Threshold: {{ thresholds.temperature_max }}°C</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card text-center">
+            <div class="card-header">Humidity</div>
+            <div class="card-body">
+                <h1 class="display-4"><span id="hum-val">--</span>%</h1>
+                <div id="hum-status" class="status-indicator status-ok"></div>
+                <p class="text-muted">Threshold: {{ thresholds.humidity_max }}%</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">Real-time Trend (Last 10 Readings)</div>
+            <div class="card-body">
+                <canvas id="liveChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const tempMax = {{ thresholds.temperature_max }};
+    const humMax = {{ thresholds.humidity_max }};
+    
+    const ctx = document.getElementById('liveChart').getContext('2d');
+    const liveChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Temperature (°C)',
+                borderColor: 'rgb(255, 99, 132)',
+                data: [],
+                yAxisID: 'y'
+            }, {
+                label: 'Humidity (%)',
+                borderColor: 'rgb(54, 162, 235)',
+                data: [],
+                yAxisID: 'y1'
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                x: {
+                    type: 'time',
+                    time: { unit: 'second' }
+                },
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: { display: true, text: 'Temperature (°C)' }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: { display: true, text: 'Humidity (%)' },
+                    grid: { drawOnChartArea: false }
+                }
+            }
+        }
+    });
+
+    function updateData() {
+        // Fetch current
+        fetch('/api/current')
+            .then(response => response.json())
+            .then(data => {
+                if (data.temp !== undefined) {
+                    document.getElementById('temp-val').innerText = data.temp.toFixed(1);
+                    document.getElementById('hum-val').innerText = data.hum.toFixed(1);
+                    
+                    document.getElementById('temp-status').className = 
+                        'status-indicator ' + (data.temp > tempMax ? 'status-warn' : 'status-ok');
+                    document.getElementById('hum-status').className = 
+                        'status-indicator ' + (data.hum > humMax ? 'status-warn' : 'status-ok');
+                }
+            });
+
+        // Fetch recent for chart
+        fetch('/api/recent')
+            .then(response => response.json())
+            .then(data => {
+                liveChart.data.labels = data.map(d => d.ts);
+                liveChart.data.datasets[0].data = data.map(d => d.temp);
+                liveChart.data.datasets[1].data = data.map(d => d.hum);
+                liveChart.update();
+            });
+    }
+
+    // Update every 10 seconds
+    setInterval(updateData, 10000);
+    updateData();
+</script>
+{% endblock %}
